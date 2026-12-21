@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Monster Street</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#58b4f5">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<!--
+  Monster Street - a tap-anything toy for a toddler.
+
+  Written for an old phone (Galaxy S4, Android 4.4 / 5.0), so:
+    * plain ES5, no libraries, no build step
+    * the CSS below is written WITHOUT vendor prefixes; on browsers that need
+      them the script at the bottom makes a -webkit- copy of this stylesheet
+      (so do not name a class "transform", "transition" or "animation")
+    * every size is in em and the script sets the stage font-size, because
+      old Android browsers have no reliable vw / vh units
+    * things that move are HTML boxes (cheap for the phone to animate);
+      the drawings inside them are SVG
+-->
+<style id="css">
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#58b4f5;
+  -webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;
+  -webkit-touch-callout:none;-webkit-tap-highlight-color:rgba(0,0,0,0);
+  -ms-touch-action:none;touch-action:none;overscroll-behavior:none}
+#stage{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;font-size:10px;cursor:pointer}
+svg{display:block;position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
+.a{position:absolute}
+.act,.idle,.spin{position:absolute;left:0;top:0;width:100%;height:100%}
+
+/* ---------- sky ---------- */
+#sky,#night{position:absolute;left:0;top:0;width:100%;height:100%}
+#sky{background:#7cc8f8;background:linear-gradient(#58b4f5,#bfe6ff 70%,#eaf8ff)}
+#night{background:#1b1f4b;background:linear-gradient(#0d1033,#2b2f77 70%,#51459a);opacity:0;transition:opacity 1.2s}
+.isnight #night{opacity:1}
+.star{position:absolute;background:#fff;border-radius:50%}
+.star.tw{animation:twinkle 1.8s ease-in-out infinite}
+
+#sunmoon{width:9em;height:9em}
+#sun,#moon{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+#sun .act,#moon .act{transition:transform 1.2s ease-in-out,opacity 1.2s}
+#sun .act{transform:translateY(0) rotate(0deg)}
+#moon .act{transform:translateY(30em) rotate(-90deg);opacity:0}
+.isnight #sun .act{transform:translateY(30em) rotate(90deg);opacity:0}
+.isnight #moon .act{transform:translateY(0) rotate(0deg);opacity:1}
+.rays{position:absolute;left:0;top:0;width:100%;height:100%;animation:spin 24s linear infinite}
+
+#cloud{width:14em;height:8em}
+#cloud .drift{position:absolute;left:0;top:0;width:100%;height:100%;animation:drift 9s ease-in-out infinite alternate}
+#cloud.go .act{animation:squish .6s}
+#cloud.rainy .puff{fill:#c5cfe3}
+
+#rainbow{width:30em;height:15em;opacity:0;transition:opacity 1.2s;pointer-events:none}
+#rainbow.on{opacity:.9}
+
+/* ---------- ground ---------- */
+#hills{left:0;top:auto;width:100%}
+#ground{left:0;bottom:0;width:100%;background:#7b6d8d;
+  background:linear-gradient(#8bd450 0,#8bd450 27%,#f6e7c1 27%,#f6e7c1 45%,#7b6d8d 45%,#7b6d8d 100%)}
+#ground .dash{position:absolute;left:0;top:70%;width:100%;height:.45em;
+  background:linear-gradient(90deg,#fff 50%,rgba(255,255,255,0) 50%);background-size:7em 100%;opacity:.8}
+#dim{left:0;bottom:0;width:100%;background:rgba(13,16,51,.45);opacity:0;transition:opacity 1.2s;pointer-events:none}
+.isnight #dim{opacity:1}
+
+/* ---------- house ---------- */
+#house{width:19em;height:25em}
+.isnight .pane{fill:#ffe38a}
+#peep{position:absolute;left:10.5em;top:10.4em;width:6em;height:6em;overflow:hidden;background:#5b4a86;transition:background-color 1.2s}
+.isnight #peep{background:#ffe9a0}
+#peep .act{transform-origin:50% 100%}
+#peep.go .act{animation:peek 2.6s ease-in-out}
+#door{position:absolute;left:10.8em;top:18em;width:4.4em;height:7em;transform-origin:0 50%;transition:transform .35s ease-in-out}
+#door.open{transform:scaleX(.14)}
+
+/* ---------- lamp + bird ---------- */
+#lamp{width:6em;height:22em}
+#lamp .glow{position:absolute;left:-4em;top:-4.1em;width:14em;height:14em;opacity:0;transition:opacity .3s;pointer-events:none}
+#lamp.lit .glow{opacity:1}
+#lamp.lit .bulb{fill:#fff29a}
+#bird{width:6em;height:6em}
+#bird.go .act{animation:fly 2.5s ease-in-out}
+.wing{position:absolute;top:2.7em;width:2em;height:1.5em}
+.wingL{left:-.3em;transform-origin:100% 30%;transform:rotate(-25deg)}
+.wingR{left:4.3em;transform-origin:0 30%;transform:rotate(25deg)}
+#bird.go .wingL{animation:flapL .14s linear infinite alternate}
+#bird.go .wingR{animation:flapR .14s linear infinite alternate}
+
+/* ---------- bush monster ---------- */
+#tuft{width:13em;height:8em}
+#tuft .mon{position:absolute;left:2em;top:-5em;width:9em;height:11em}
+#tuft .bush{position:absolute;left:0;bottom:0;width:13em;height:7em;transform-origin:50% 100%}
+#tuft .act{transform-origin:50% 100%}
+#tuft.go .act{animation:pounce 1.5s ease-in-out}
+#tuft.go .bush{animation:shake .6s}
+
+/* ---------- the three friends out front ---------- */
+.shadow{position:absolute;left:12%;bottom:-.35em;width:76%;height:1em;background:rgba(40,20,70,.22);border-radius:50%}
+.act{transform-origin:50% 100%}
+.idle{transform-origin:50% 100%;animation:breathe 2.6s ease-in-out infinite}
+
+#bloop{width:11em;height:15em}
+.arm{position:absolute;top:6.6em;width:2.4em;height:6em;transform-origin:50% 10%;transition:transform .25s}
+.armL{left:1em;transform:rotate(25deg)}
+.armR{left:7.6em;transform:rotate(-25deg)}
+#bloop.go .act{animation:sway 2.6s ease-in-out}
+#bloop.go .armL{animation:waveL .325s ease-in-out 8 alternate}
+#bloop.go .armR{animation:waveR .325s ease-in-out 8 alternate}
+
+#pom{width:11em;height:11em}
+#pom .idle{animation-duration:2.1s}
+#pom .spin{transform-origin:50% 53%}
+#pom.go .act{animation:jump 1.3s ease-in-out}
+#pom.go .spin{animation:flip 1.3s ease-in-out}
+
+#zig{width:11em;height:12.5em}
+#zig .idle{animation-duration:3.1s}
+#zig.go .act{animation:burp 1.9s ease-in-out}
+.mo{display:none}
+.open .mo{display:inline}
+.open .mc{display:none}
+
+/* eyelids: drawn over the eyes, shown for a moment to blink */
+.lid{display:none}
+.blink .lid{display:inline}
+
+/* a little wiggle that invites a tap when nobody has touched for a while */
+.nudge .act{animation:wig .8s ease-in-out}
+
+/* ---------- sparkles, rain, bubbles ---------- */
+#fx{position:absolute;left:0;top:0;width:0;height:0}
+.p{position:absolute;pointer-events:none;transition:transform .8s cubic-bezier(.2,.7,.3,1),opacity .8s ease-in}
+.drop{position:absolute;width:.5em;height:.9em;margin-left:-.25em;background:#4db2ff;border-radius:50%;pointer-events:none;transition:transform .7s linear}
+.bub{position:absolute;border-radius:50%;border:.15em solid #fff;background:rgba(170,225,255,.45);transition:transform 4s linear,opacity .5s}
+
+/* ---------- movements ---------- */
+@keyframes breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.025,.97)}}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes drift{from{transform:translateX(-1.2em)}to{transform:translateX(1.2em)}}
+@keyframes twinkle{0%,100%{opacity:1}50%{opacity:.2}}
+@keyframes squish{0%,100%{transform:scale(1,1)}30%{transform:scale(1.15,.8)}60%{transform:scale(.93,1.1)}}
+@keyframes wig{
+  0%,100%{transform:translateY(0) rotate(0deg)}
+  25%{transform:translateY(-.5em) rotate(-6deg)}
+  50%{transform:translateY(0) rotate(5deg)}
+  75%{transform:translateY(-.3em) rotate(-3deg)}}
+@keyframes sway{
+  0%,100%{transform:translateY(0) rotate(0deg)}
+  8%{transform:translateY(-.8em) rotate(-10deg)}
+  17%{transform:translateY(0) rotate(0deg)}
+  25%{transform:translateY(-.8em) rotate(10deg)}
+  33%{transform:translateY(0) rotate(0deg)}
+  42%{transform:translateY(-.8em) rotate(-10deg)}
+  50%{transform:translateY(0) rotate(0deg)}
+  58%{transform:translateY(-.8em) rotate(10deg)}
+  67%{transform:translateY(0) rotate(0deg)}
+  75%{transform:translateY(-.8em) rotate(-10deg)}
+  83%{transform:translateY(0) rotate(0deg)}
+  92%{transform:translateY(-.8em) rotate(10deg)}}
+@keyframes waveL{from{transform:rotate(115deg)}to{transform:rotate(165deg)}}
+@keyframes waveR{from{transform:rotate(-115deg)}to{transform:rotate(-165deg)}}
+@keyframes jump{
+  0%{transform:translateY(0) scale(1,1)}
+  12%{transform:translateY(0) scale(1.18,.78)}
+  45%{transform:translateY(-9em) scale(.94,1.08)}
+  74%{transform:translateY(0) scale(1,1)}
+  84%{transform:translateY(0) scale(1.2,.76)}
+  100%{transform:translateY(0) scale(1,1)}}
+@keyframes flip{0%,12%{transform:rotate(0deg)}74%,100%{transform:rotate(360deg)}}
+@keyframes burp{
+  0%,100%{transform:scale(1,1) rotate(0deg)}
+  12%{transform:scale(1.14,.88) rotate(0deg)}
+  24%{transform:scale(.9,1.14) rotate(0deg)}
+  34%{transform:scale(1.1,1.06) rotate(-4deg)}
+  44%{transform:scale(1.1,1.06) rotate(4deg)}
+  54%{transform:scale(1.1,1.06) rotate(-4deg)}
+  64%{transform:scale(1.1,1.06) rotate(4deg)}
+  76%{transform:scale(1.04,1.02) rotate(0deg)}}
+@keyframes peek{
+  0%,100%{transform:translateY(0)}
+  10%{transform:translateY(105%)}
+  30%{transform:translateY(105%)}
+  38%{transform:translateY(62%)}
+  50%{transform:translateY(62%)}
+  56%{transform:translateY(105%)}
+  68%{transform:translateY(105%)}
+  76%{transform:translateY(-5%)}
+  83%{transform:translateY(4%)}
+  90%{transform:translateY(-2%)}}
+@keyframes pounce{
+  0%,100%{transform:translateY(0) rotate(0deg)}
+  10%{transform:translateY(1em) rotate(0deg)}
+  40%{transform:translateY(-9.5em) rotate(-8deg)}
+  52%{transform:translateY(-9.8em) rotate(8deg)}
+  64%{transform:translateY(-9.5em) rotate(-6deg)}
+  90%{transform:translateY(.6em) rotate(0deg)}}
+@keyframes shake{
+  0%,100%{transform:rotate(0deg)}
+  20%{transform:rotate(-4deg)}
+  40%{transform:rotate(3deg)}
+  60%{transform:rotate(-3deg)}
+  80%{transform:rotate(2deg)}}
+@keyframes fly{
+  0%,100%{transform:translate(0,0)}
+  12%{transform:translate(-4em,-3em)}
+  28%{transform:translate(-9em,-3em)}
+  42%{transform:translate(-12em,0)}
+  56%{transform:translate(-9em,4em)}
+  70%{transform:translate(-4em,3.5em)}
+  86%{transform:translate(0,-2em)}}
+@keyframes flapL{from{transform:rotate(45deg)}to{transform:rotate(-35deg)}}
+@keyframes flapR{from{transform:rotate(-45deg)}to{transform:rotate(35deg)}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="sky"></div>
+  <div id="night"></div>
+
+  <!-- sun / moon: tap to switch day and night -->
+  <div id="sunmoon" class="a" data-tap="sun">
+    <div id="sun"><div class="act">
+      <div class="rays"><svg viewBox="0 0 90 90"><path id="rayp" fill="#ffb627"/></svg></div>
+      <svg viewBox="0 0 90 90">
+        <circle cx="45" cy="45" r="27" fill="#ffd23f" stroke="#ffb627" stroke-width="2"/>
+        <circle cx="30" cy="51" r="4.5" fill="#ff9e7a"/><circle cx="60" cy="51" r="4.5" fill="#ff9e7a"/>
+        <circle cx="36" cy="41" r="3.6" fill="#5a3d00"/><circle cx="54" cy="41" r="3.6" fill="#5a3d00"/>
+        <path d="M35 50 Q45 61 55 50" stroke="#5a3d00" stroke-width="3" fill="none" stroke-linecap="round"/>
+      </svg>
+    </div></div>
+    <div id="moon"><div class="act">
+      <svg viewBox="0 0 90 90">
+        <path d="M45.2 12.1 A34 34 0 1 0 72.8 60.4 A28 28 0 1 1 45.2 12.1Z" fill="#fff3b0"/>
+        <path d="M13 40 Q17.500 44.500 22 40" stroke="#9c8a3c" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <path d="M15 51 Q19.500 55.500 24 51" stroke="#9c8a3c" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+      </svg>
+    </div></div>
+  </div>
+
+  <div id="rainbow" class="a">
+    <svg viewBox="0 0 300 150" fill="none" stroke-width="14">
+      <path d="M10 150 A140 140 0 0 1 290 150" stroke="#ff5d5d"/>
+      <path d="M24 150 A126 126 0 0 1 276 150" stroke="#ff9f1c"/>
+      <path d="M38 150 A112 112 0 0 1 262 150" stroke="#ffd23f"/>
+      <path d="M52 150 A98 98 0 0 1 248 150" stroke="#58c466"/>
+      <path d="M66 150 A84 84 0 0 1 234 150" stroke="#4db2ff"/>
+      <path d="M80 150 A70 70 0 0 1 220 150" stroke="#8e5cf0"/>
+    </svg>
+  </div>
+
+  <!-- cloud: tap for rain, then a rainbow -->
+  <div id="cloud" class="a" data-tap="cloud"><div class="drift"><div class="act">
+    <svg viewBox="0 0 140 80">
+      <g class="puff" fill="#ffffff">
+        <circle cx="42" cy="48" r="24"/><circle cx="70" cy="34" r="30"/><circle cx="100" cy="46" r="24"/>
+        <rect x="24" y="46" width="94" height="28" rx="14"/>
+      </g>
+      <circle cx="50" cy="59" r="4" fill="#ffb3c7"/><circle cx="92" cy="59" r="4" fill="#ffb3c7"/>
+      <circle cx="58" cy="50" r="3.5" fill="#55607d"/><circle cx="84" cy="50" r="3.5" fill="#55607d"/>
+      <path d="M63 58 Q71 66 79 58" stroke="#55607d" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </svg>
+  </div></div></div>
+
+  <svg id="hills" class="a" viewBox="0 0 100 20" preserveAspectRatio="none">
+    <path d="M0 20 L0 12 Q14 0 30 10 Q44 18 58 8 Q76 -4 100 11 L100 20Z" fill="#b6e58a"/>
+    <path d="M0 20 L0 15 Q22 6 42 15 Q62 22 80 13 Q92 8 100 14 L100 20Z" fill="#9edb6a"/>
+  </svg>
+  <div id="ground" class="a"><div class="dash"></div></div>
+  <div id="dim" class="a"></div>
+
+  <!-- the house: a peekaboo monster in the window, a surprise behind the door -->
+  <div id="house" class="a">
+    <svg viewBox="0 0 190 250">
+      <rect x="126" y="20" width="22" height="46" rx="3" fill="#b5536c" transform="rotate(6 137 43)"/>
+      <path d="M16 250 L22 92 L168 92 L174 250Z" fill="#fff1d6"/>
+      <g fill="#f3d6a8">
+        <rect x="28" y="196" width="16" height="7" rx="2"/><rect x="54" y="210" width="16" height="7" rx="2"/>
+        <rect x="32" y="226" width="16" height="7" rx="2"/><rect x="72" y="234" width="16" height="7" rx="2"/>
+        <rect x="76" y="192" width="16" height="7" rx="2"/><rect x="28" y="104" width="14" height="6" rx="2"/>
+      </g>
+      <path d="M2 98 Q24 22 95 14 Q166 22 188 98 Q95 84 2 98Z" fill="#ef5d60"/>
+      <g stroke="#d9434f" stroke-width="3" fill="none" stroke-linecap="round">
+        <path d="M30 70 q8 8 16 0 q8 8 16 0 q8 8 16 0 q8 8 16 0 q8 8 16 0 q8 8 16 0 q8 8 16 0 q8 8 16 0"/>
+        <path d="M54 46 q8 8 16 0 q8 8 16 0 q8 8 16 0 q8 8 16 0 q8 8 16 0"/>
+      </g>
+      <!-- round window -->
+      <circle cx="58" cy="140" r="25" fill="#ffffff"/>
+      <circle class="pane" cx="58" cy="140" r="20" fill="#8fd3ff"/>
+      <path d="M58 120 L58 160 M38 140 L78 140" stroke="#ffffff" stroke-width="4"/>
+      <rect x="34" y="168" width="48" height="10" rx="4" fill="#b5536c"/>
+      <g fill="#58c466"><ellipse cx="50" cy="168" rx="6" ry="3"/><ellipse cx="66" cy="168" rx="6" ry="3"/></g>
+      <circle cx="42" cy="164" r="5" fill="#ff5fa8"/><circle cx="58" cy="162" r="5" fill="#ffd23f"/><circle cx="74" cy="164" r="5" fill="#8e5cf0"/>
+      <!-- frame for the peekaboo window -->
+      <rect x="99" y="98" width="72" height="72" rx="6" fill="#ffffff"/>
+      <rect x="95" y="164" width="80" height="8" rx="4" fill="#ffd7a8"/>
+      <!-- doorway, with somebody small living behind the door -->
+      <rect x="104" y="176" width="52" height="74" rx="6" fill="#ffffff"/>
+      <rect x="108" y="180" width="44" height="70" fill="#4a3560"/>
+      <g id="critter">
+        <ellipse cx="130" cy="236" rx="13" ry="14" fill="#9be564"/>
+        <path d="M123 224 L130 208 L137 224Z" fill="#ff5fa8"/><circle cx="130" cy="208" r="3" fill="#ffd23f"/>
+        <circle cx="125" cy="232" r="4.2" fill="#fff"/><circle cx="135" cy="232" r="4.2" fill="#fff"/>
+        <circle cx="125.500" cy="232.500" r="2" fill="#222"/><circle cx="134.500" cy="232.500" r="2" fill="#222"/>
+        <path d="M125 240 Q130 245 135 240" stroke="#2e6b12" stroke-width="2" fill="none" stroke-linecap="round"/>
+      </g>
+      <rect x="98" y="246" width="64" height="6" rx="3" fill="#d9c2a0"/>
+    </svg>
+
+    <div id="peep" data-tap="peep"><div class="act">
+      <svg viewBox="0 0 60 60">
+        <g stroke="#9a7af0" stroke-width="4.5" stroke-linecap="round"><path d="M22 34 L17 14"/><path d="M38 34 L43 14"/></g>
+        <path data-fuzz="30,56,21,24,22,3.5" fill="#b79cff"/>
+        <circle cx="16" cy="45" r="3.5" fill="#d9c8ff"/><circle cx="44" cy="45" r="3.5" fill="#d9c8ff"/>
+        <circle cx="17" cy="13" r="8" fill="#fff"/><circle cx="43" cy="13" r="8" fill="#fff"/>
+        <g class="look" data-m="2"><circle cx="17.500" cy="14" r="3.8" fill="#222"/><circle cx="42.500" cy="14" r="3.8" fill="#222"/></g>
+        <g class="lid" fill="#b79cff"><circle cx="17" cy="13" r="8.4"/><circle cx="43" cy="13" r="8.4"/></g>
+        <path d="M24 46 Q30 54 36 46Z" fill="#5b2a86"/>
+        <g fill="#9a7af0"><ellipse cx="11" cy="57" rx="6" ry="4.5"/><ellipse cx="49" cy="57" rx="6" ry="4.5"/></g>
+      </svg>
+    </div></div>
+
+    <div id="door" data-tap="door">
+      <svg viewBox="0 0 44 70">
+        <rect x="0" y="0" width="44" height="70" rx="3" fill="#58b368"/>
+        <rect x="6" y="6" width="32" height="22" rx="3" fill="#7bd389"/>
+        <rect x="6" y="36" width="32" height="28" rx="3" fill="#7bd389"/>
+        <circle cx="37" cy="32" r="3" fill="#ffd23f"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- street lamp: tap to switch it on and off -->
+  <div id="lamp" class="a" data-tap="lamp">
+    <div class="glow"><svg viewBox="0 0 140 140">
+      <defs><radialGradient id="gl"><stop offset="0" stop-color="#fff29a" stop-opacity=".9"/><stop offset="1" stop-color="#fff29a" stop-opacity="0"/></radialGradient></defs>
+      <circle cx="70" cy="70" r="70" fill="url(#gl)"/>
+    </svg></div>
+    <svg viewBox="0 0 60 220">
+      <rect x="26" y="44" width="8" height="166" fill="#4a4e69"/>
+      <rect x="16" y="204" width="28" height="14" rx="5" fill="#3b3f58"/>
+      <rect x="22" y="60" width="16" height="6" rx="3" fill="#3b3f58"/>
+      <path class="bulb" d="M14 44 L46 44 L40 14 L20 14Z" fill="#dfe6f5" stroke="#4a4e69" stroke-width="4" stroke-linejoin="round"/>
+      <rect x="16" y="6" width="28" height="9" rx="4" fill="#4a4e69"/>
+    </svg>
+  </div>
+
+  <!-- little bird on the lamp: tap and it flies a loop -->
+  <div id="bird" class="a" data-tap="bird"><div class="act">
+    <div class="wing wingL"><svg viewBox="0 0 20 15"><ellipse cx="10" cy="7.500" rx="10" ry="7" fill="#3a44b0"/></svg></div>
+    <div class="wing wingR"><svg viewBox="0 0 20 15"><ellipse cx="10" cy="7.500" rx="10" ry="7" fill="#3a44b0"/></svg></div>
+    <svg viewBox="0 0 60 60">
+      <path d="M30 17 Q25 7 31 3 Q30 10 35 16Z" fill="#3a44b0"/>
+      <path d="M25 50 L25 58 M35 50 L35 58" stroke="#ff9f1c" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="30" cy="34" r="18" fill="#4f5bd5"/>
+      <ellipse cx="30" cy="42" rx="11" ry="8.500" fill="#ffe08a"/>
+      <circle cx="23" cy="28" r="6.500" fill="#fff"/><circle cx="37" cy="28" r="6.500" fill="#fff"/>
+      <g class="look" data-m="1.6"><circle cx="24" cy="29" r="3" fill="#222"/><circle cx="36" cy="29" r="3" fill="#222"/></g>
+      <g class="lid" fill="#4f5bd5"><circle cx="23" cy="28" r="6.900"/><circle cx="37" cy="28" r="6.900"/></g>
+      <path d="M25 34 L35 34 L30 42Z" fill="#ff9f1c"/>
+    </svg>
+  </div></div>
+
+  <!-- shy monster in the bush: tap and it leaps out -->
+  <div id="tuft" class="a" data-tap="tuft">
+    <div class="mon"><div class="act">
+      <svg viewBox="0 0 90 110">
+        <g fill="#f57a2e"><ellipse cx="14" cy="44" rx="8" ry="22" transform="rotate(20 14 44)"/><ellipse cx="76" cy="44" rx="8" ry="22" transform="rotate(-20 76 44)"/></g>
+        <g fill="#ffc9a3"><ellipse cx="14" cy="44" rx="4" ry="15" transform="rotate(20 14 44)"/><ellipse cx="76" cy="44" rx="4" ry="15" transform="rotate(-20 76 44)"/></g>
+        <g fill="#d9631b"><ellipse cx="34" cy="101" rx="10" ry="6"/><ellipse cx="56" cy="101" rx="10" ry="6"/></g>
+        <path data-fuzz="45,64,28,34,26,4.5" fill="#ff8c42"/>
+        <circle cx="35" cy="52" r="9.500" fill="#fff"/><circle cx="55" cy="52" r="9.500" fill="#fff"/>
+        <g class="look" data-m="2.5"><circle cx="36" cy="53" r="4.500" fill="#222"/><circle cx="54" cy="53" r="4.500" fill="#222"/></g>
+        <g class="lid" fill="#ff8c42"><circle cx="35" cy="52" r="9.900"/><circle cx="55" cy="52" r="9.900"/></g>
+        <ellipse cx="45" cy="64" rx="5" ry="3.500" fill="#2f9e6b"/>
+        <path d="M35 71 Q45 82 55 71" stroke="#7a2e00" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <rect x="42" y="75.500" width="6" height="6" rx="1.500" fill="#fff"/>
+        <g fill="#2f9e6b"><circle cx="24" cy="63" r="1.800"/><circle cx="28" cy="69" r="1.800"/><circle cx="66" cy="63" r="1.800"/><circle cx="62" cy="69" r="1.800"/></g>
+      </svg>
+    </div></div>
+    <div class="bush">
+      <svg viewBox="0 0 130 70">
+        <g fill="#3fa34d"><circle cx="24" cy="46" r="24"/><circle cx="58" cy="32" r="30"/><circle cx="94" cy="38" r="28"/><circle cx="112" cy="52" r="18"/><rect x="2" y="44" width="126" height="26" rx="10"/></g>
+        <g fill="#58c466"><circle cx="50" cy="24" r="10"/><circle cx="92" cy="28" r="9"/><circle cx="22" cy="40" r="8"/></g>
+        <g fill="#ff5d5d"><circle cx="36" cy="52" r="4"/><circle cx="72" cy="46" r="4"/><circle cx="102" cy="56" r="4"/><circle cx="58" cy="60" r="4"/></g>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Bloop: tall, three eyes, loves to dance -->
+  <div id="bloop" class="a" data-tap="bloop">
+    <div class="shadow"></div>
+    <div class="act"><div class="idle">
+      <div class="arm armL"><svg viewBox="0 0 24 60"><path d="M12 6 L12 44" stroke="#19ada2" stroke-width="9" stroke-linecap="round"/><g fill="#12958d"><circle cx="12" cy="48" r="8"/><circle cx="6" cy="54" r="3.500"/><circle cx="12" cy="57" r="3.500"/><circle cx="18" cy="54" r="3.500"/></g></svg></div>
+      <div class="arm armR"><svg viewBox="0 0 24 60"><path d="M12 6 L12 44" stroke="#19ada2" stroke-width="9" stroke-linecap="round"/><g fill="#12958d"><circle cx="12" cy="48" r="8"/><circle cx="6" cy="54" r="3.500"/><circle cx="12" cy="57" r="3.500"/><circle cx="18" cy="54" r="3.500"/></g></svg></div>
+      <svg viewBox="0 0 110 150">
+        <g fill="#12958d"><rect x="34" y="118" width="12" height="24" rx="6"/><rect x="64" y="118" width="12" height="24" rx="6"/></g>
+        <g fill="#0b6f69"><ellipse cx="38" cy="143" rx="12" ry="6"/><ellipse cx="72" cy="143" rx="12" ry="6"/></g>
+        <path d="M36 32 Q30 14 22 8 Q38 10 46 26Z" fill="#ffd23f"/><path d="M74 32 Q80 14 88 8 Q72 10 64 26Z" fill="#ffd23f"/>
+        <path data-fuzz="55,76,35,52,32,4.5" fill="#1fc4b8"/>
+        <ellipse cx="55" cy="103" rx="21" ry="20" fill="#b8f3e9"/>
+        <g stroke="#6fdccf" stroke-width="4" fill="none" stroke-linecap="round"><path d="M40 95 Q55 101 70 95"/><path d="M38 105 Q55 111 72 105"/><path d="M42 115 Q55 120 68 115"/></g>
+        <circle cx="35" cy="54" r="10" fill="#fff"/><circle cx="55" cy="45" r="12" fill="#fff"/><circle cx="75" cy="54" r="10" fill="#fff"/>
+        <g class="look" data-m="3"><circle cx="36" cy="55" r="4.500" fill="#222"/><circle cx="55" cy="46" r="5.500" fill="#222"/><circle cx="74" cy="55" r="4.500" fill="#222"/></g>
+        <g class="lid" fill="#1fc4b8"><circle cx="35" cy="54" r="10.400"/><circle cx="55" cy="45" r="12.400"/><circle cx="75" cy="54" r="10.400"/></g>
+        <path d="M40 70 Q55 87 70 70 Q55 75 40 70Z" fill="#7a1f3d"/>
+        <path d="M50 73.500 L55 80 L60 73.500Z" fill="#fff"/>
+      </svg>
+    </div></div>
+  </div>
+
+  <!-- Pom: round, one big eye, jumps and flips -->
+  <div id="pom" class="a" data-tap="pom">
+    <div class="shadow"></div>
+    <div class="act"><div class="spin"><div class="idle">
+      <svg viewBox="0 0 110 110">
+        <g stroke="#c2267a" stroke-width="3.500" stroke-linecap="round" fill="none"><path d="M44 24 Q40 12 32 7"/><path d="M66 24 Q70 12 78 7"/></g>
+        <circle cx="32" cy="7" r="5" fill="#ffd23f"/><circle cx="78" cy="7" r="5" fill="#ffd23f"/>
+        <g fill="#c2267a"><ellipse cx="38" cy="102" rx="12" ry="7"/><ellipse cx="72" cy="102" rx="12" ry="7"/></g>
+        <path data-fuzz="55,58,38,38,30,5.5" fill="#ff5fa8"/>
+        <circle cx="27" cy="67" r="5.500" fill="#ff9cc8"/><circle cx="83" cy="67" r="5.500" fill="#ff9cc8"/>
+        <circle cx="55" cy="48" r="18" fill="#fff"/>
+        <g class="look" data-m="5"><circle cx="55" cy="49" r="9.500" fill="#3a2a8c"/><circle cx="55" cy="49" r="5" fill="#111"/><circle cx="51.500" cy="45.500" r="3" fill="#fff"/></g>
+        <g class="lid"><circle cx="55" cy="48" r="18.500" fill="#ff5fa8"/><path d="M40 50 Q55 58 70 50" stroke="#c2267a" stroke-width="3" fill="none" stroke-linecap="round"/></g>
+        <path d="M40 72 Q55 92 70 72Z" fill="#8a1040"/>
+        <ellipse cx="55" cy="79" rx="6" ry="2.600" fill="#ff8fb0"/>
+      </svg>
+    </div></div></div>
+  </div>
+
+  <!-- Zig: square and spotty, burps bubbles you can pop -->
+  <div id="zig" class="a" data-tap="zig">
+    <div class="shadow"></div>
+    <div class="act"><div class="idle">
+      <svg viewBox="0 0 110 125">
+        <g stroke="#e0a800" stroke-width="7" stroke-linecap="round"><path d="M14 64 L4 78"/><path d="M96 64 L106 78"/></g>
+        <g fill="#e0a800"><rect x="34" y="100" width="11" height="18" rx="5"/><rect x="65" y="100" width="11" height="18" rx="5"/></g>
+        <g fill="#7a4fd6"><ellipse cx="38" cy="119" rx="12" ry="6"/><ellipse cx="72" cy="119" rx="12" ry="6"/></g>
+        <path d="M42 18 L47 3 L53 14 L59 1 L64 14 L70 5 L72 18Z" fill="#8e5cf0"/>
+        <rect x="12" y="14" width="86" height="92" rx="22" fill="#ffc93c"/>
+        <g fill="#8e5cf0"><circle cx="25" cy="32" r="6"/><circle cx="88" cy="30" r="5"/><circle cx="88" cy="88" r="7"/><circle cx="22" cy="90" r="5"/></g>
+        <circle cx="40" cy="46" r="12" fill="#fff"/><circle cx="70" cy="44" r="9" fill="#fff"/>
+        <g class="look" data-m="3"><circle cx="41" cy="47" r="5.500" fill="#222"/><circle cx="70" cy="45" r="4.200" fill="#222"/></g>
+        <g class="lid" fill="#ffc93c"><circle cx="40" cy="46" r="12.400"/><circle cx="70" cy="44" r="9.400"/></g>
+        <g class="mc">
+          <path d="M30 72 Q55 92 80 72" stroke="#5a2a00" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <rect x="45" y="80" width="8" height="9" rx="2" fill="#fff"/><rect x="56" y="80" width="8" height="9" rx="2" fill="#fff"/>
+        </g>
+        <g class="mo">
+          <ellipse cx="55" cy="80" rx="19" ry="15" fill="#5a1030"/>
+          <ellipse cx="55" cy="89" rx="11" ry="5" fill="#ff6f91"/>
+          <rect x="46" y="65.500" width="8" height="7" rx="2" fill="#fff"/><rect x="56" y="65.500" width="8" height="7" rx="2" fill="#fff"/>
+        </g>
+      </svg>
+    </div></div>
+  </div>
+
+  <div id="fx"></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var doc = document, root = doc.documentElement;
+  function $(id) { return doc.getElementById(id); }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function later(ms, fn) { return setTimeout(fn, ms); }
+
+  /* ------------------------------------------------------------------
+     Old browsers: make a -webkit- prefixed copy of the stylesheet.
+     Add ?legacy to the address to force this path on a modern browser.
+     ------------------------------------------------------------------ */
+  (function () {
+    var st = root.style, force = /legacy/.test(location.search);
+    if (!force && st.animation !== undefined && st.transform !== undefined && st.transition !== undefined) return;
+    var src = $('css'), css = src.textContent || src.innerHTML;
+    css = css.replace(/@keyframes/g, '@-webkit-keyframes')
+             .replace(/\btransform/g, '-webkit-transform')
+             .replace(/\btransition/g, '-webkit-transition')
+             .replace(/\banimation/g, '-webkit-animation');
+    var el = doc.createElement('style');
+    el.appendChild(doc.createTextNode(css));
+    doc.getElementsByTagName('head')[0].appendChild(el);
+    if (force) src.parentNode.removeChild(src);
+  })();
+
+  function setT(el, v) { el.style.webkitTransform = v; el.style.transform = v; }
+
+  var stage = $('stage'), fx = $('fx'), body = doc.body;
+  var W = 0, H = 0, unit = 10, colX = 0, G = 15;
+
+  /* ------------------------------------------------------------------
+     Drawing helpers that are easier in code than by hand
+     ------------------------------------------------------------------ */
+  function r1(n) { return Math.round(n * 10) / 10; }
+
+  // furry outline: a ring of little tufts around an ellipse
+  function fuzzPath(cx, cy, rx, ry, n, d) {
+    var s = '', i, a, b;
+    for (i = 0; i < n; i++) {
+      a = i / n * Math.PI * 2;
+      b = (i + 0.62) / n * Math.PI * 2;
+      s += (i ? 'L' : 'M') + r1(cx + rx * Math.cos(a)) + ' ' + r1(cy + ry * Math.sin(a)) +
+           'L' + r1(cx + (rx + d) * Math.cos(b)) + ' ' + r1(cy + (ry + d) * Math.sin(b));
+    }
+    return s + 'Z';
+  }
+
+  (function () {
+    var list = doc.querySelectorAll('[data-fuzz]'), i, v, f;
+    for (i = 0; i < list.length; i++) {
+      v = list[i].getAttribute('data-fuzz').split(',');
+      f = list[i].getAttribute('fill');
+      list[i].setAttribute('d', fuzzPath(+v[0], +v[1], +v[2], +v[3], +v[4], +v[5]));
+      list[i].setAttribute('stroke', f);
+      list[i].setAttribute('stroke-width', '3');
+      list[i].setAttribute('stroke-linejoin', 'round');
+    }
+
+    // sun rays
+    var d = '', k, a, w = 0.16;
+    for (k = 0; k < 12; k++) {
+      a = k / 12 * Math.PI * 2;
+      d += 'M' + r1(45 + 31 * Math.cos(a - w)) + ' ' + r1(45 + 31 * Math.sin(a - w)) +
+           'L' + r1(45 + 43 * Math.cos(a)) + ' ' + r1(45 + 43 * Math.sin(a)) +
+           'L' + r1(45 + 31 * Math.cos(a + w)) + ' ' + r1(45 + 31 * Math.sin(a + w)) + 'Z';
+    }
+    $('rayp').setAttribute('d', d);
+
+    // stars for the night sky
+    var night = $('night'), s, sz;
+    for (k = 0; k < 28; k++) {
+      s = doc.createElement('div');
+      s.className = 'star' + (k % 4 === 0 ? ' tw' : '');
+      sz = rnd(0.25, 0.6);
+      s.style.width = s.style.height = sz + 'em';
+      s.style.left = rnd(2, 96) + '%';
+      s.style.top = rnd(2, 58) + '%';
+      night.appendChild(s);
+    }
+  })();
+
+  /* ------------------------------------------------------------------
+     Layout: one arrangement for a tall screen, one for a wide screen.
+     [x, y, scale, anchor]  x/y in "units"; anchor t = from top, b = from bottom
+     ------------------------------------------------------------------ */
+  var LAY = [
+    ['sunmoon', [25.5, 1.5, 1, 't'],   [2, 1, 0.85, 't']],
+    ['cloud',   [3, 3, 1, 't'],        [38, 1.2, 0.8, 't']],
+    ['rainbow', [3, 24, 1, 'b'],       [13, 12, 0.85, 'b']],
+    ['house',   [1, 12.6, 1, 'b'],     [20, 6.4, 0.8, 'b']],
+    ['lamp',    [26.5, 12.4, 1, 'b'],  [50, 6.2, 0.8, 'b']],
+    ['bird',    [26.5, 33.6, 1, 'b'],  [50, 23.16, 0.8, 'b']],
+    ['tuft',    [19.5, 10.5, 1, 'b'],  [9.5, 5.6, 0.85, 'b']],
+    ['bloop',   [0.8, 1.2, 1, 'b'],    [1, 0.6, 0.95, 'b']],
+    ['pom',     [12.5, 0.8, 1, 'b'],   [17, 0.4, 0.95, 'b']],
+    ['zig',     [24.2, 1.4, 1, 'b'],   [37, 0.7, 0.95, 'b']]
+  ];
+
+  function layout() {
+    W = window.innerWidth || root.clientWidth;
+    H = window.innerHeight || root.clientHeight;
+    var tall = H >= W, cw = tall ? 36 : 58, ch = tall ? 52 : 31, i, el, p;
+    unit = Math.min(W / cw, H / ch);
+    G = tall ? 15 : 8;
+    colX = (W - cw * unit) / 2;
+    stage.style.fontSize = unit + 'px';
+    for (i = 0; i < LAY.length; i++) {
+      el = $(LAY[i][0]);
+      p = LAY[i][tall ? 1 : 2];
+      el.style.left = (colX + p[0] * unit) + 'px';
+      el.style.top = p[3] === 't' ? (p[1] * unit) + 'px' : 'auto';
+      el.style.bottom = p[3] === 'b' ? (p[1] * unit) + 'px' : 'auto';
+      el.style.fontSize = (p[2] * unit) + 'px';
+    }
+    $('ground').style.height = (G * unit) + 'px';
+    $('hills').style.bottom = (G * unit - 1) + 'px';
+    $('hills').style.height = (9 * unit) + 'px';
+    $('dim').style.height = ((G + 9) * unit) + 'px';
+  }
+  layout();
+  window.addEventListener('resize', layout, false);
+  window.addEventListener('orientationchange', function () { later(300, layout); }, false);
+
+  /* ------------------------------------------------------------------
+     Sound: everything is made up on the spot with the Web Audio API,
+     so there are no sound files to download. No sound support = silent toy.
+     ------------------------------------------------------------------ */
+  var AC = window.AudioContext || window.webkitAudioContext;
+  var ac = null, out = null, noiseBuf = null, woke = false;
+
+  function mkGain() { return ac.createGain ? ac.createGain() : ac.createGainNode(); }
+  function getAC() {
+    if (!AC) return null;
+    if (!ac) {
+      try {
+        ac = new AC();
+        out = mkGain();
+        out.gain.value = 0.5;
+        out.connect(ac.destination);
+      } catch (e) { AC = null; ac = null; return null; }
+    }
+    return ac;
+  }
+  // phones only allow sound after a finger has been lifted from the screen
+  function wake() {
+    var c = getAC(), p, s;
+    if (!c) return;
+    try {
+      if (c.state === 'suspended' && c.resume) {
+        p = c.resume();
+        if (p && p['catch']) p['catch'](function () {});
+      }
+      if (!woke) {
+        woke = true;
+        s = c.createBufferSource();
+        s.buffer = c.createBuffer(1, 1, 22050);
+        s.connect(c.destination);
+        if (s.start) s.start(0); else s.noteOn(0);
+      }
+    } catch (e) {}
+  }
+  function tone(type, f0, f1, at, dur, vol) {
+    var c = getAC(), t, o, g;
+    if (!c) return;
+    try {
+      t = c.currentTime + at;
+      o = c.createOscillator();
+      g = mkGain();
+      try { o.type = type; } catch (e1) {}
+      o.frequency.setValueAtTime(f0, t);
+      if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g);
+      g.connect(out);
+      if (o.start) o.start(t); else o.noteOn(t);
+      if (o.stop) o.stop(t + dur + 0.05); else o.noteOff(t + dur + 0.05);
+    } catch (e) {}
+  }
+  function noise(at, dur, vol, freq) {
+    var c = getAC(), t, s, g, f, n, i, d;
+    if (!c) return;
+    try {
+      if (!noiseBuf) {
+        n = c.sampleRate;
+        noiseBuf = c.createBuffer(1, n, n);
+        d = noiseBuf.getChannelData(0);
+        for (i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      }
+      t = c.currentTime + at;
+      s = c.createBufferSource();
+      g = mkGain();
+      f = c.createBiquadFilter();
+      s.buffer = noiseBuf;
+      s.loop = true;
+      try { f.type = 'bandpass'; } catch (e1) {}
+      f.frequency.value = freq;
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(f);
+      f.connect(g);
+      g.connect(out);
+      if (s.start) s.start(t); else s.noteOn(t);
+      if (s.stop) s.stop(t + dur + 0.05); else s.noteOff(t + dur + 0.05);
+    } catch (e) {}
+  }
+
+  var SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
+  var sfx = {
+    ting: function (i) {
+      var f = SCALE[i % SCALE.length];
+      tone('sine', f, f, 0, 0.5, 0.3);
+      tone('triangle', f * 2, f * 2, 0, 0.25, 0.07);
+    },
+    boing: function () {
+      tone('sine', 220, 700, 0, 0.16, 0.35);
+      tone('sine', 700, 330, 0.16, 0.3, 0.3);
+    },
+    giggle: function (at) {
+      var fs = [880, 1050, 940, 1100, 900, 780], i;
+      for (i = 0; i < fs.length; i++) tone('triangle', fs[i], fs[i] * 1.15, at + i * 0.09, 0.08, 0.28);
+    },
+    dance: function () {
+      var m = [0, 2, 3, 4, 3, 2, 1, 0], i, f;
+      for (i = 0; i < m.length; i++) {
+        f = SCALE[m[i]];
+        tone('triangle', f, f, i * 0.325, 0.28, 0.3);
+        if (i % 2 === 0) tone('square', f / 2, f / 2, i * 0.325, 0.12, 0.05);
+      }
+    },
+    peek: function () {
+      tone('sine', 900, 300, 0, 0.4, 0.3);
+      tone('sine', 500, 650, 0.98, 0.12, 0.2);
+      tone('sine', 300, 1000, 1.85, 0.2, 0.3);
+      tone('triangle', 1200, 1200, 2.06, 0.12, 0.3);
+      tone('triangle', 1500, 1500, 2.2, 0.22, 0.3);
+    },
+    tweet: function () {
+      var i;
+      for (i = 0; i < 5; i++) tone('sine', rnd(2300, 2700), 3400, i * 0.13, 0.09, 0.2);
+      for (i = 0; i < 4; i++) tone('sine', 3000, 2500, 1.2 + i * 0.09, 0.06, 0.2);
+      for (i = 0; i < 3; i++) tone('sine', rnd(2300, 2700), 3400, 1.9 + i * 0.13, 0.09, 0.2);
+    },
+    burp: function () {
+      tone('sawtooth', 150, 65, 0, 0.5, 0.28);
+      tone('square', 75, 50, 0, 0.5, 0.1);
+    },
+    bloop: function (at) { tone('sine', 350, 900, at, 0.12, 0.22); },
+    pop: function () {
+      tone('sine', 1000, 250, 0, 0.07, 0.35);
+      noise(0, 0.04, 0.2, 3000);
+    },
+    rain: function () {
+      var i, f;
+      noise(0, 2.8, 0.05, 5000);
+      for (i = 0; i < 22; i++) {
+        f = rnd(1400, 2800);
+        tone('sine', f, f * 0.8, rnd(0, 2.6), 0.07, 0.11);
+      }
+    },
+    rainbow: function () {
+      var i;
+      for (i = 0; i < SCALE.length; i++) tone('sine', SCALE[i], SCALE[i], i * 0.07, 0.3, 0.2);
+    },
+    night: function () {
+      var m = [880, 783.99, 659.25, 523.25, 392], i;
+      for (i = 0; i < m.length; i++) tone('sine', m[i], m[i], i * 0.16, 0.45, 0.28);
+    },
+    day: function () {
+      var m = [523.25, 659.25, 783.99, 1046.5, 1318.51], i;
+      for (i = 0; i < m.length; i++) tone('triangle', m[i], m[i], i * 0.12, 0.35, 0.28);
+    },
+    click: function () {
+      tone('square', 1500, 1500, 0, 0.03, 0.14);
+      tone('square', 2100, 2100, 0.04, 0.03, 0.1);
+    },
+    door: function () {
+      var i;
+      tone('sine', 783.99, 783.99, 0, 0.6, 0.32);
+      tone('sine', 622.25, 622.25, 0.45, 0.8, 0.32);
+      for (i = 0; i < 3; i++) tone('triangle', 1300, 1750, 1.0 + i * 0.2, 0.1, 0.2);
+    },
+    rustle: function () { noise(0, 0.3, 0.16, 2500); }
+  };
+
+  /* ------------------------------------------------------------------
+     Sparkles, notes, leaves, rain and bubbles
+     ------------------------------------------------------------------ */
+  var COLORS = ['#ffd23f', '#ff5fa8', '#4db2ff', '#58c466', '#8e5cf0', '#ff9f1c', '#ffffff'];
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+
+  function starSVG(c) {
+    return '<svg viewBox="0 0 20 20"><path d="M10 0l2.9 6.6 7.1.7-5.4 4.7 1.6 7-6.2-3.7L3.8 19l1.6-7L0 7.3l7.1-.7z" fill="' + c + '"/></svg>';
+  }
+  function noteSVG(c) {
+    return '<svg viewBox="0 0 20 24"><ellipse cx="7" cy="19" rx="6" ry="4.500" fill="' + c + '"/>' +
+           '<rect x="10.500" y="2" width="2.500" height="17" fill="' + c + '"/><path d="M10.500 2L19 5L19 10L10.500 7Z" fill="' + c + '"/></svg>';
+  }
+  function leafSVG(c) {
+    return '<svg viewBox="0 0 20 20"><path d="M2 18Q0 4 18 2Q20 18 2 18Z" fill="' + c + '"/></svg>';
+  }
+  function dotSVG(c) {
+    return '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="' + c + '"/></svg>';
+  }
+
+  // one flying bit: starts at x,y and drifts by dx,dy while fading out
+  function part(html, x, y, size, dx, dy, rot, ms, s0, s1) {
+    if (fx.childNodes.length > 70) return;
+    var p = doc.createElement('div'), st = p.style;
+    p.className = 'p';
+    p.innerHTML = html;
+    st.left = (x - size * unit / 2) + 'px';
+    st.top = (y - size * unit / 2) + 'px';
+    st.width = st.height = size + 'em';
+    st.webkitTransitionDuration = ms + 'ms';
+    st.transitionDuration = ms + 'ms';
+    setT(p, 'translate(0px,0px) rotate(0deg) scale(' + s0 + ')');
+    fx.appendChild(p);
+    void p.offsetWidth;
+    setT(p, 'translate(' + dx + 'px,' + dy + 'px) rotate(' + rot + 'deg) scale(' + s1 + ')');
+    st.opacity = 0;
+    later(ms + 80, function () { if (p.parentNode) p.parentNode.removeChild(p); });
+  }
+  function burst(x, y, n, make, colors, reach) {
+    var i, a, d;
+    for (i = 0; i < n; i++) {
+      a = (i + Math.random()) / n * Math.PI * 2;
+      d = rnd(0.55, 1) * reach * unit;
+      part(make(pick(colors)), x, y, rnd(1.6, 2.6), Math.cos(a) * d, Math.sin(a) * d, rnd(-200, 200), rnd(600, 900), 0.4, 1.1);
+    }
+  }
+  function bubble(x, y) {
+    if (fx.childNodes.length > 70) return;
+    var b = doc.createElement('div'), sz = rnd(3, 4.6), st = b.style;
+    b.className = 'bub';
+    b.setAttribute('data-tap', 'bubble');
+    st.width = st.height = sz + 'em';
+    st.left = (x - sz * unit / 2) + 'px';
+    st.top = (y - sz * unit / 2) + 'px';
+    setT(b, 'translate(0px,0px) scale(.25)');
+    fx.appendChild(b);
+    void b.offsetWidth;
+    setT(b, 'translate(' + rnd(-9, 9) * unit + 'px,' + (-(y + sz * unit)) + 'px) scale(1)');
+    later(3500, function () { b.style.opacity = 0; });
+    later(4000, function () { if (b.parentNode) b.parentNode.removeChild(b); });
+  }
+  function raindrop(x, y) {
+    var d = doc.createElement('div'), fall = (H - G * unit * 0.6) - y;
+    d.className = 'drop';
+    d.style.left = x + 'px';
+    d.style.top = y + 'px';
+    setT(d, 'translate(0px,0px)');
+    fx.appendChild(d);
+    void d.offsetWidth;
+    setT(d, 'translate(0px,' + fall + 'px)');
+    later(720, function () { if (d.parentNode) d.parentNode.removeChild(d); });
+  }
+
+  /* ------------------------------------------------------------------
+     What each thing does when it is tapped
+     ------------------------------------------------------------------ */
+  function busy(el, ms) {
+    if (el._busy) return true;
+    el._busy = true;
+    later(ms, function () { el._busy = false; });
+    return false;
+  }
+  function flash(el, cls, ms) {
+    el.classList.add(cls);
+    later(ms, function () { el.classList.remove(cls); });
+  }
+  function box(el) { return el.getBoundingClientRect(); }
+
+  var ACT = {
+    bloop: function (el) {
+      if (busy(el, 2750)) return false;
+      flash(el, 'go', 2650);
+      sfx.dance();
+      var r = box(el), i;
+      function note() {
+        part(noteSVG(pick(COLORS)), r.left + r.width * rnd(0.1, 0.9), r.top + r.height * 0.15, 2.6,
+             rnd(-3, 3) * unit, -rnd(6, 9) * unit, rnd(-30, 30), 1300, 0.5, 1.1);
+      }
+      for (i = 0; i < 7; i++) later(i * 360, note);
+    },
+    pom: function (el) {
+      if (busy(el, 1450)) return false;
+      flash(el, 'go', 1320);
+      sfx.boing();
+      sfx.giggle(0.45);
+      var r = box(el);
+      later(980, function () { burst(r.left + r.width / 2, r.bottom - unit, 7, starSVG, COLORS, 6); });
+    },
+    zig: function (el) {
+      if (busy(el, 2100)) return false;
+      flash(el, 'go', 1920);
+      var r = box(el), mx = r.left + r.width / 2, my = r.top + r.height * 0.64, i;
+      later(300, function () { el.classList.add('open'); sfx.burp(); });
+      function blow(n) { later(450 + n * 150, function () { bubble(mx + rnd(-1, 1) * unit, my); sfx.bloop(0); }); }
+      for (i = 0; i < 5; i++) blow(i);
+      later(1350, function () { el.classList.remove('open'); });
+    },
+    peep: function (el) {
+      if (busy(el, 2750)) return false;
+      flash(el, 'go', 2620);
+      sfx.peek();
+    },
+    tuft: function (el) {
+      if (busy(el, 1650)) return false;
+      flash(el, 'go', 1520);
+      sfx.rustle();
+      sfx.boing();
+      var r = box(el);
+      later(120, function () { burst(r.left + r.width / 2, r.top + r.height * 0.3, 8, leafSVG, ['#3fa34d', '#58c466', '#8bd450'], 7); });
+    },
+    bird: function (el) {
+      if (busy(el, 2650)) return false;
+      flash(el, 'go', 2520);
+      sfx.tweet();
+    },
+    cloud: function (el) {
+      if (busy(el, 4300)) return false;
+      flash(el, 'go', 620);
+      flash(el, 'rainy', 3000);
+      sfx.rain();
+      var i;
+      function drop() {
+        var r = box(el);
+        raindrop(r.left + r.width * rnd(0.15, 0.85), r.top + r.height * 0.85);
+      }
+      for (i = 0; i < 30; i++) later(150 + i * 90, drop);
+      later(3000, function () {
+        var rb = $('rainbow');
+        rb.classList.add('on');
+        sfx.rainbow();
+        later(6000, function () { rb.classList.remove('on'); });
+      });
+    },
+    sun: function (el) {
+      if (busy(el, 1400)) return false;
+      var night = !body.classList.contains('isnight'), lamp = $('lamp');
+      if (night) { body.classList.add('isnight'); lamp.classList.add('lit'); sfx.night(); }
+      else { body.classList.remove('isnight'); lamp.classList.remove('lit'); sfx.day(); }
+      var r = box(el);
+      burst(r.left + r.width / 2, r.top + r.height / 2, 8, starSVG, night ? ['#ffffff', '#fff3b0', '#b9c6ff'] : ['#ffd23f', '#ff9f1c', '#ffffff'], 7);
+    },
+    lamp: function (el) {
+      if (el.classList.contains('lit')) el.classList.remove('lit'); else el.classList.add('lit');
+      sfx.click();
+    },
+    door: function (el) {
+      if (busy(el, 3000)) return false;
+      el.classList.add('open');
+      sfx.door();
+      var c = $('critter'), i;
+      function hop(n) { later(950 + n * 140, function () { c.setAttribute('transform', 'translate(0,' + (n % 2 ? 0 : -7) + ')'); }); }
+      for (i = 0; i < 8; i++) hop(i);
+      later(2500, function () { el.classList.remove('open'); });
+    },
+    bubble: function (el, x, y) {
+      var r = box(el);
+      if (el.parentNode) el.parentNode.removeChild(el);
+      sfx.pop();
+      burst(r.left + r.width / 2, r.top + r.height / 2, 6, dotSVG, ['#ffffff', '#bfe6ff', '#4db2ff'], 4);
+    }
+  };
+
+  // tapping anything else (sky, grass, a busy monster) still does something
+  function sparkle(x, y) {
+    sfx.ting(Math.floor(x / Math.max(W, 1) * SCALE.length));
+    burst(x, y, 6, starSVG, COLORS, 5);
+  }
+
+  /* ------------------------------------------------------------------
+     Eyes follow the finger, and everybody blinks now and then
+     ------------------------------------------------------------------ */
+  var looks = doc.querySelectorAll('.look'), lookTimer = null;
+  function lookAt(x, y) {
+    var i, g, r, dx, dy, d, m;
+    for (i = 0; i < looks.length; i++) {
+      g = looks[i];
+      r = g.parentNode.getBoundingClientRect();
+      dx = x - (r.left + r.width / 2);
+      dy = y - (r.top + r.height / 2);
+      d = Math.sqrt(dx * dx + dy * dy) || 1;
+      m = +g.getAttribute('data-m') * Math.min(1, d / (unit * 6));
+      g.setAttribute('transform', 'translate(' + r1(dx / d * m) + ',' + r1(dy / d * m) + ')');
+    }
+    clearTimeout(lookTimer);
+    lookTimer = later(2200, function () {
+      for (var k = 0; k < looks.length; k++) looks[k].setAttribute('transform', 'translate(0,0)');
+    });
+  }
+
+  var blinkers = [$('bloop'), $('pom'), $('zig'), $('tuft'), $('peep'), $('bird')];
+  setInterval(function () {
+    var el = pick(blinkers);
+    if (Math.random() < 0.6) flash(el, 'blink', 150);
+  }, 700);
+
+  // if nobody has touched for a while, somebody wiggles to say "tap me"
+  var lastTap = Date.now();
+  setInterval(function () {
+    if (Date.now() - lastTap < 7000) return;
+    var el = pick(blinkers);
+    if (!el._busy) flash(el, 'nudge', 820);
+  }, 3500);
+
+  /* ------------------------------------------------------------------
+     Touch handling: every finger counts, nothing scrolls or zooms
+     ------------------------------------------------------------------ */
+  function tap(target, x, y) {
+    lastTap = Date.now();
+    lookAt(x, y);
+    var n = target, name = null;
+    while (n && n !== doc) {
+      name = n.getAttribute ? n.getAttribute('data-tap') : null;
+      if (name) break;
+      n = n.parentNode;
+    }
+    if (name && ACT[name] && ACT[name](n, x, y) !== false) return;
+    sparkle(x, y);
+  }
+
+  function goFull() {
+    try {
+      if (doc.fullscreenElement || doc.webkitFullscreenElement || doc.webkitIsFullScreen) return;
+      if (window.navigator.standalone) return;
+      var rq = root.requestFullscreen || root.webkitRequestFullscreen || root.webkitRequestFullScreen, p;
+      if (!rq) return;
+      p = rq.call(root);
+      if (p && p['catch']) p['catch'](function () {});
+    } catch (e) {}
+  }
+
+  var lastTouch = 0, lastTrail = 0;
+  function onTouchStart(e) {
+    var i, t;
+    e.preventDefault();
+    lastTouch = Date.now();
+    for (i = 0; i < e.changedTouches.length; i++) {
+      t = e.changedTouches[i];
+      tap(t.target, t.clientX, t.clientY);
+    }
+  }
+  function onTouchMove(e) {
+    var now = Date.now(), t;
+    e.preventDefault();
+    if (now - lastTrail < 70) return;
+    lastTrail = now;
+    lastTap = now;
+    t = e.changedTouches[0];
+    part(starSVG(pick(COLORS)), t.clientX, t.clientY, 1.8, rnd(-2, 2) * unit, rnd(1, 4) * unit, rnd(-120, 120), 600, 0.8, 0.5);
+  }
+  function onTouchEnd(e) {
+    e.preventDefault();
+    wake();
+    goFull();
+  }
+  function onMouseDown(e) {
+    if (Date.now() - lastTouch < 800) return;   // ignore the fake mouse event that follows a touch
+    e.preventDefault();
+    wake();
+    tap(e.target, e.clientX, e.clientY);
+  }
+  function stop(e) { e.preventDefault(); }
+
+  var passive = false;
+  try {
+    var probe = Object.defineProperty({}, 'passive', { get: function () { passive = true; return false; } });
+    window.addEventListener('testpassive', null, probe);
+  } catch (e) {}
+  var opt = passive ? { passive: false } : false;
+
+  doc.addEventListener('touchstart', onTouchStart, opt);
+  doc.addEventListener('touchmove', onTouchMove, opt);
+  doc.addEventListener('touchend', onTouchEnd, opt);
+  doc.addEventListener('touchcancel', onTouchEnd, opt);
+  doc.addEventListener('mousedown', onMouseDown, false);
+  doc.addEventListener('contextmenu', stop, false);
+  doc.addEventListener('dragstart', stop, false);
+  doc.addEventListener('gesturestart', stop, false);
+
+  /* ------------------------------------------------------------------
+     Keep working with no signal (only possible when served over https)
+     ------------------------------------------------------------------ */
+  if ('serviceWorker' in navigator && /^https:|^http:\/\/(localhost|127\.0\.0\.1)/.test(location.href)) {
+    window.addEventListener('load', function () {
+      try { navigator.serviceWorker.register('sw.js')['catch'](function () {}); } catch (e) {}
+    }, false);
+  }
+})();
+</script>
+</body>
+</html>
